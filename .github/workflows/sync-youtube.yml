@@ -1,0 +1,45 @@
+name: Sync YouTube Catalog
+
+on:
+  schedule:
+    - cron: '0 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Sync all videos and playlists from @burentrun
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          YOUTUBE_CHANNEL_HANDLE: '@burentrun'
+        run: node scripts/sync-youtube.mjs
+
+      - name: Send Expo Push notifications for new songs
+        env:
+          PUSH_TOKENS_URL: ${{ secrets.PUSH_TOKENS_URL }}
+          PUSH_TOKENS_SECRET: ${{ secrets.PUSH_TOKENS_SECRET }}
+        run: node scripts/send-push.mjs
+
+      - name: Commit updated catalog if changed
+        run: |
+          if [ -n "$(git status --porcelain assets/data/catalog.json)" ]; then
+            git config user.name "Buren Trun Sync Bot"
+            git config user.email "bot@burentrun.project"
+            git add assets/data/catalog.json
+            git commit -m "chore: update YouTube catalog ($(date -u +'%Y-%m-%d %H:%M UTC'))"
+            git push
+          else
+            echo "No changes in catalog.json"
+          fi
